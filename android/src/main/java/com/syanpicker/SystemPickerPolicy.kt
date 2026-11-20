@@ -59,7 +59,7 @@ internal object SystemPickerPolicy {
         sdkInt >= BUILT_IN_SDK || (sdkInt >= R_SDK && rExtensionVersion >= MIN_R_EXTENSION)
 
     fun shouldUse(sdkInt: Int, minSdk: Int, available: Boolean, resolvable: Boolean): Boolean =
-        sdkInt >= minSdk && available && resolvable
+        sdkInt >= minSdk && (sdkInt >= 36 || (available && resolvable))
 
     /** PICK_IMAGES_MAX 的值；返回 null 表示不传。传 1 时系统 Picker 直接返回 RESULT_CANCELED。 */
     fun maxExtra(maxCount: Int): Int? =

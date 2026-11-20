@@ -57,11 +57,20 @@ class SystemPickerPolicyTest {
     }
 
     @Test
-    fun `三个条件同时满足才走系统 Picker`() {
+    fun `Android 16 起即使 Photo Picker 不可用也留在系统选择流程`() {
         assertTrue(SystemPickerPolicy.shouldUse(36, minSdk = 36, available = true, resolvable = true))
+        assertTrue(SystemPickerPolicy.shouldUse(36, minSdk = 36, available = false, resolvable = true))
+        assertTrue(SystemPickerPolicy.shouldUse(36, minSdk = 36, available = true, resolvable = false))
+        assertTrue(SystemPickerPolicy.shouldUse(37, minSdk = 36, available = false, resolvable = false))
         assertFalse(SystemPickerPolicy.shouldUse(35, minSdk = 36, available = true, resolvable = true))
-        assertFalse(SystemPickerPolicy.shouldUse(36, minSdk = 36, available = false, resolvable = true))
-        assertFalse(SystemPickerPolicy.shouldUse(36, minSdk = 36, available = true, resolvable = false))
+    }
+
+    @Test
+    fun `Android 15 及以下保留原来的可用性判断`() {
+        assertTrue(SystemPickerPolicy.shouldUse(35, minSdk = 33, available = true, resolvable = true))
+        assertFalse(SystemPickerPolicy.shouldUse(35, minSdk = 33, available = false, resolvable = true))
+        assertFalse(SystemPickerPolicy.shouldUse(35, minSdk = 33, available = true, resolvable = false))
+        assertFalse(SystemPickerPolicy.shouldUse(36, minSdk = 37, available = true, resolvable = true))
     }
 
     /* Intent 参数与结果 ------------------------------------------------------ */

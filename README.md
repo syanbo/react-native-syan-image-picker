@@ -285,8 +285,13 @@ promise 从调用那一刻就挂着，但那之前用户还在相册里挑图，
 2. 系统 Picker 可用：Android 13+，或 Android 11 / 12 的 R 扩展版本 >= 2
 3. `PICK_IMAGES` 能解析到 Activity（`<queries>` 已由本库清单声明）
 
-任一条件不满足时走 PictureSelector 应用内相册，行为与之前相同。`pickVideo`、
-`captureImage`、`captureVideo` 不受影响。
+未达到门槛时走 PictureSelector 应用内相册。达到门槛后，Android 15 及以下在
+系统 Picker 不可用时仍回退应用内相册；Android 16 及以上改用系统文件选择器
+（`ACTION_OPEN_DOCUMENT`），不申请存储权限。文件选择器也无法打开时返回
+`UNSUPPORTED`。`pickVideo`、`captureImage`、`captureVideo` 不受影响。
+
+文件选择器无法限制多选数量。超过 `maxCount` 时提示重新选择，整次返回
+`cancelled: true`，不截断结果。未超限时继续使用相同的缓存、过滤、裁剪和压缩流程。
 
 门槛按以下顺序取值，取到即止：
 

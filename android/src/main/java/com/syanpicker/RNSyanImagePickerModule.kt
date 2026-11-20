@@ -110,7 +110,7 @@ class RNSyanImagePickerModule(
         // 每次请求一个独立句柄，回调闭包独占持有，天然不会串到别的请求上。
         val pending = beginRequest(promise) ?: return
         launchOnUiThread(activity, pending, "无法打开选择器") {
-            // 走系统 Picker 时不申请存储权限；打不开就退回下面的应用内相册。
+            // Android 16 起由系统文件选择器兜底，不再退回需要存储权限的应用内相册。
             if (systemPicker.shouldUse(activity, request) &&
                 systemPicker.launch(activity, request, pending)
             ) {

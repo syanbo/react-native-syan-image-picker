@@ -7,6 +7,7 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.provider.OpenableColumns
+import android.widget.Toast
 import com.facebook.react.bridge.Arguments
 import com.facebook.react.bridge.BaseActivityEventListener
 import com.facebook.react.bridge.ReactApplicationContext
@@ -37,6 +38,7 @@ internal class SystemImagePicker(
         /** 取 16 位以内，FragmentActivity 不接受更大的 requestCode。 */
         const val REQUEST_PICK = 0x5301
         const val REQUEST_CROP = 0x5302
+        const val REQUEST_DOCUMENT = 0x5303
     }
 
     /** 一次请求的中间状态。LaunchGate 保证同一时刻最多一个。 */
@@ -78,25 +80,57 @@ internal class SystemImagePicker(
     /**
      * 打开系统 Picker。
      *
-     * @return false 表示没能打开（Intent 解析后仍找不到 Activity），调用方改走 PictureSelector
+     * @return false 仅供 Android 15 及以下回退 PictureSelector；Android 16 起在这里完成兜底或报错。
      */
     fun launch(activity: Activity, request: ImageRequest, pending: PendingRequest): Boolean {
         val current = Session(pending, request)
         session = current
+        val intent = buildIntent(request.maxCount)
+        if (Build.VERSION.SDK_INT >= 36 && intent.resolveActivity(activity.packageManager) == null) {
+            return launchDocuments(activity, current)
+        }
         return try {
-            activity.startActivityForResult(buildIntent(request.maxCount), REQUEST_PICK)
+            activity.startActivityForResult(intent, REQUEST_PICK)
             true
         } catch (t: Throwable) {
+            if (Build.VERSION.SDK_INT >= 36 && t is ActivityNotFoundException) {
+                return launchDocuments(activity, current)
+            }
             clear(current)
             if (t is ActivityNotFoundException) false else throw t
         }
     }
 
+    private fun launchDocuments(activity: Activity, current: Session): Boolean {
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "image/*"
+            putExtra(Intent.EXTRA_ALLOW_MULTIPLE, current.request.maxCount > 1)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        try {
+            activity.startActivityForResult(intent, REQUEST_DOCUMENT)
+        } catch (t: Throwable) {
+            settle(current) { it.pending.reject(SyanErrorCode.UNSUPPORTED, "无法打开系统文件选择器") }
+        }
+        return true
+    }
+
     override fun onActivityResult(activity: Activity, requestCode: Int, resultCode: Int, data: Intent?) {
-        if (requestCode != REQUEST_PICK && requestCode != REQUEST_CROP) return
+        if (requestCode != REQUEST_PICK && requestCode != REQUEST_CROP && requestCode != REQUEST_DOCUMENT) return
         val current = session ?: return
         when (requestCode) {
-            REQUEST_PICK -> onPicked(current, resultCode, data)
+            REQUEST_PICK, REQUEST_DOCUMENT -> {
+                // 文件选择器无法限制数量，超限时整次取消，避免静默截断用户的选择。
+                if (requestCode == REQUEST_DOCUMENT && resultCode == Activity.RESULT_OK &&
+                    (data?.clipData?.itemCount ?: 0) > current.request.maxCount
+                ) {
+                    Toast.makeText(activity, "最多选择 ${current.request.maxCount} 张图片，请重新选择", Toast.LENGTH_SHORT).show()
+                    settle(current) { it.pending.cancel() }
+                } else {
+                    onPicked(current, resultCode, data)
+                }
+            }
             REQUEST_CROP -> onCropped(current, resultCode, data)
         }
     }
